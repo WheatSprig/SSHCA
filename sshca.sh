@@ -1,72 +1,62 @@
 #!/bin/bash
-# 交互式 SSH CA 管理脚本
+# sshca.sh
 
-CA_DIR="$HOME/.ssh/ca"
-CA_KEY="$CA_DIR/ssh_ca"
-CA_PUB="$CA_KEY.pub"
-REVOKED="$CA_DIR/revoked_keys"
-
-mkdir -p "$CA_DIR"
-
-init_ca() {
-    if [ -f "$CA_KEY" ]; then
-        echo "❌ CA 已存在: $CA_KEY"
-        return
-    fi
-    ssh-keygen -f "$CA_KEY" -C "ssh-ca" -N ""
-    echo "✅ CA 创建完成: $CA_KEY"
+show_menu() {
+  echo "================ SSH CA 管理工具 ================"
+  echo "1. 创建新的 CA (ca_key, ca_pub)"
+  echo "2. 签发证书（使用已有私钥或生成新私钥）"
+  echo "3. 查看已签发的证书"
+  echo "4. 吊销某个证书"
+  echo "5. 退出"
+  echo "================================================"
 }
 
-sign_cert() {
-    read -p "请输入密钥文件路径（默认: ~/.ssh/id_rsa）: " keyfile
-    keyfile=${keyfile:-$HOME/.ssh/id_rsa}
+create_ca() {
+  ssh-keygen -t ed25519 -f ca_key -C "ssh-ca"
+  echo "✅ CA 已生成: ca_key / ca_key.pub"
+}
 
-    read -p "请输入证书标识 (identity): " identity
-    read -p "请输入允许的用户名（逗号分隔）: " usernames
-    read -p "请输入有效期 (默认 +52w): " validity
-    validity=${validity:-+52w}
-
-    if [ ! -f "$keyfile" ]; then
-        echo "🔑 未找到 $keyfile，正在生成新密钥..."
-        ssh-keygen -f "$keyfile" -C "$identity" -N ""
-    fi
-
-    ssh-keygen -s "$CA_KEY" -I "$identity" -n "$usernames" -V "$validity" "$keyfile.pub"
-    echo "✅ 签发完成: $keyfile-cert.pub"
+issue_cert() {
+  read -p "使用已有私钥? (y/n): " use_existing
+  if [ "$use_existing" = "y" ]; then
+    read -p "请输入私钥路径: " key_path
+  else
+    read -p "请输入新私钥文件名 (例如 id_ed25519): " key_path
+    ssh-keygen -t ed25519 -f "$key_path"
+  fi
+  read -p "请输入允许登录的用户名（多个用逗号隔开）: " usernames
+  cert_name="${key_path}-cert.pub"
+  ssh-keygen -s ca_key -I "user-$(date +%Y%m%d%H%M%S)" -n "$usernames" -V +52w "${key_path}.pub"
+  echo "✅ 证书已签发: $cert_name"
 }
 
 list_certs() {
-    echo "📜 当前证书："
-    ls -l ~/.ssh/*-cert.pub 2>/dev/null || echo "（暂无证书）"
+  for f in *-cert.pub; do
+    [ -f "$f" ] || continue
+    echo "📜 $f"
+    ssh-keygen -L -f "$f"
+  done
 }
 
 revoke_cert() {
-    read -p "请输入要吊销的证书路径: " cert
-    if [ ! -f "$cert" ]; then
-        echo "❌ 未找到证书: $cert"
-        return
-    fi
-    ssh-keygen -k -f "$REVOKED" "$cert"
-    echo "✅ 已吊销: $cert"
+  read -p "请输入要吊销的证书文件名: " cert_file
+  if [ ! -f "$cert_file" ]; then
+    echo "❌ 文件不存在"
+    return
+  fi
+  ssh-keygen -k -f revoked_keys "$cert_file"
+  echo "✅ 已吊销，更新 revoked_keys 文件"
 }
 
 while true; do
-    echo ""
-    echo "====== SSH CA 管理工具 ======"
-    echo "1) 初始化 CA"
-    echo "2) 签发证书"
-    echo "3) 查看证书"
-    echo "4) 吊销证书"
-    echo "5) 退出"
-    echo "============================="
-    read -p "请选择操作: " choice
-
-    case "$choice" in
-        1) init_ca ;;
-        2) sign_cert ;;
-        3) list_certs ;;
-        4) revoke_cert ;;
-        5) echo "退出"; break ;;
-        *) echo "❌ 无效选择" ;;
-    esac
+  show_menu
+  read -p "请选择操作: " choice
+  case $choice in
+    1) create_ca ;;
+    2) issue_cert ;;
+    3) list_certs ;;
+    4) revoke_cert ;;
+    5) exit 0 ;;
+    *) echo "❌ 无效选择" ;;
+  esac
 done

@@ -1,0 +1,8 @@
+{
+  "files.autoGuessEncoding": true,      // 尝试自动识别编码
+  "files.encoding": "gb18030",           // 使用 GB18030 编码，最大字符集，编码注释：gb2312(≈7 k字) < gbk(≈27 k字) < gb18030(≈70 k字+少数民族字+4字节变长)
+  "editor.unicodeHighlight.nonBasicASCII": true,
+  "editor.renderWhitespace": "all",
+  "editor.unicodeHighlight.includeComments": false, // 不检查注释里的中文
+  "editor.unicodeHighlight.includeStrings": false   // 不检查字符串里的中文
+}
