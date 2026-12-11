@@ -11,7 +11,7 @@
 - 查看已签发记录（`issued_certs.csv`）
 - 吊销证书/公钥（维护 OpenSSH KRL，并回写记录状态）
 - 部署 CA 公钥到服务器（自动 `scp`/`ssh` 或输出手动命令；若存在 KRL 则一并分发并配置 `RevokedKeys`）
-- Windows 启动器：`sshca-startup.bat`（纯 ASCII，调用 PowerShell 脚本）
+- Windows 启动器：`sshca-startup.bat`（纯 ASCII，`/NoProfile -ExecutionPolicy Bypass`，通过 `%~dp0` 定位脚本，路径无关）
 
 ## 前置条件
 
@@ -39,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\sshca.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\sshca.ps1 -Workspace .\my_ca_workspace
 ```
 
-也可以双击/运行 `sshca-startup.bat`（等价于以 Bypass 策略启动 `sshca.ps1`）。
+也可以双击/运行 `sshca-startup.bat`（等价于 `powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0sshca.ps1"`，通过 `%~dp0` 定位脚本，目录无关）。
 
 ### 菜单与流程
 
@@ -59,8 +59,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\sshca.ps1 -Workspace .\my_
    - 将对应记录状态标记为 `Revoked`
    - 注意：吊销后必须把 KRL 分发到服务器并让 sshd 重新加载才会生效
 5. **部署 CA 公钥到目标服务器**
-   - 自动模式：通过 `scp` 上传 `ca.pub`（以及存在时的 `revoked_keys.krl`），再通过 `ssh` 写入 sshd 配置并重启 sshd
-   - 手动模式：输出可复制的服务端命令；若存在 KRL，会同时输出本机 `scp` KRL 的命令
+   - 自动模式：通过 `scp` 上传 `ca.pub`（以及存在时的 `revoked_keys.krl`），再通过 `ssh` 写入 sshd 配置并重启 sshd（工具生成的命令会先执行 `sshd -t` 校验配置，失败则不重启）
+   - 手动模式：输出可复制的服务端命令；若存在 KRL，会同时输出本机 `scp` KRL 的命令（剪贴板仅复制服务端命令，本机 `scp` KRL 命令需另行执行）
 6. **退出**
 
 ## 服务端 sshd 配置
@@ -81,6 +81,8 @@ RevokedKeys /etc/ssh/revoked_keys.krl
 sudo sshd -t
 sudo systemctl restart sshd || sudo systemctl restart ssh
 ```
+
+> 工具自动/手动生成的部署命令也会先执行 `sudo sshd -t` 校验配置，校验失败时不会重启 sshd。
 
 手动部署 KRL（当本地已生成 `revoked_keys.krl` 时）：
 

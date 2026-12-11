@@ -18,7 +18,8 @@ try {
   if ($exit -ne 0) { throw "MENU_EXIT_CODE_$exit`n$out" }
   if ($before -ne $after) { throw "REAL_SSH_CA_DATA_CHANGED`nBEFORE=$before`nAFTER=$after" }
   if ($out -notmatch '无效') { throw "ASSERT_INVALID_CHOICE_MISSING`n$out" }
-  if ($out -notmatch '(CA|密钥|记录)') { throw "ASSERT_EXPECTED_ERROR_PATH_MISSING`n$out" }
+  if ($out -notmatch '找不到 CA 私钥') { throw "ASSERT_REVOKE_NO_CA_MISSING`n$out" }
+  if ($out -notmatch 'CA 公钥不存在') { throw "ASSERT_DEPLOY_NO_CA_MISSING`n$out" }
   if ($out -notmatch '退出|Bye|再见') { throw "ASSERT_EXIT_MISSING`n$out" }
   'MENU_SMOKE_OK'
 } finally {

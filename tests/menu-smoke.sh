@@ -39,19 +39,25 @@ if [ "$before" != "$after" ]; then
   exit 1
 fi
 
-if ! grep -q "无效\|Invalid" "$tmp/out.txt"; then
+if ! grep -E -q "无效|Invalid" "$tmp/out.txt"; then
   echo "ASSERT_INVALID_CHOICE_MISSING" >&2
   cat "$tmp/out.txt" >&2
   exit 1
 fi
 
-if ! grep -q "CA\|记录\|未找到" "$tmp/out.txt"; then
-  echo "ASSERT_EXPECTED_ERROR_PATH_MISSING" >&2
+if ! grep -F -q "找不到 CA 私钥" "$tmp/out.txt"; then
+  echo "ASSERT_REVOKE_NO_CA_MISSING" >&2
   cat "$tmp/out.txt" >&2
   exit 1
 fi
 
-if ! grep -q "退出\|Bye\|再见" "$tmp/out.txt"; then
+if ! grep -F -q "CA 公钥不存在" "$tmp/out.txt"; then
+  echo "ASSERT_DEPLOY_NO_CA_MISSING" >&2
+  cat "$tmp/out.txt" >&2
+  exit 1
+fi
+
+if ! grep -E -q "退出|Bye|再见" "$tmp/out.txt"; then
   echo "ASSERT_EXIT_MISSING" >&2
   cat "$tmp/out.txt" >&2
   exit 1

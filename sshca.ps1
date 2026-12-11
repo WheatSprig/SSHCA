@@ -1,6 +1,6 @@
 ﻿param([string]$Workspace = ".\ssh_ca_data")
 # sshca.ps1
-# encoding: gb18030
+# encoding: utf-8 (BOM)
 # PowerShell 脚本，用于管理 SSH 证书颁发机构 (CA)
 # 版本: v3  (集成安全权限、Agent 联动与安全部署)
 # 作者: 麦穗 (https://maisuier.com)
@@ -304,10 +304,10 @@ function Deploy-CAToServer {
         $hasKrl = Test-Path $global:revokedKeysPath
 
         if ($hasKrl) {
-            Write-Host "KRL: $($global:revokedKeysPath)" -ForegroundColor Cyan
+            Write-Host "吊销列表(KRL): $($global:revokedKeysPath)" -ForegroundColor Cyan
             scp $global:revokedKeysPath "$serverTarget`:/tmp/revoked_keys.krl"
             if (-not $?) {
-                Write-Host "KRL upload failed." -ForegroundColor Red
+                Write-Host "❌ KRL 上传失败。" -ForegroundColor Red
                 return
             }
         }
@@ -316,7 +316,7 @@ function Deploy-CAToServer {
 sudo mv /tmp/ca.pub /etc/ssh/ca.pub
 sudo chmod 644 /etc/ssh/ca.pub
 sudo chown root:root /etc/ssh/ca.pub
-if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
+if ! grep -qxF 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
     echo 'TrustedUserCAKeys /etc/ssh/ca.pub' | sudo tee -a /etc/ssh/sshd_config
 fi
 "@
@@ -326,14 +326,14 @@ fi
 sudo mv /tmp/revoked_keys.krl /etc/ssh/revoked_keys.krl
 sudo chmod 644 /etc/ssh/revoked_keys.krl
 sudo chown root:root /etc/ssh/revoked_keys.krl
-if ! grep -q 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
+if ! grep -qxF 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
     echo 'RevokedKeys /etc/ssh/revoked_keys.krl' | sudo tee -a /etc/ssh/sshd_config
 fi
 "@
         }
         $sshCommand += @"
 
-sudo systemctl restart sshd || sudo systemctl restart ssh
+sudo sshd -t && (sudo systemctl restart sshd || sudo systemctl restart ssh)
 "@
         
         Write-Host "⚙️ 正在配置服务器 sshd_config 并重启 SSH 服务..."
@@ -354,30 +354,30 @@ sudo systemctl restart sshd || sudo systemctl restart ssh
 echo "$pubKeyContent" | sudo tee /etc/ssh/ca.pub > /dev/null
 sudo chmod 644 /etc/ssh/ca.pub
 sudo chown root:root /etc/ssh/ca.pub
-if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
+if ! grep -qxF 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
     echo 'TrustedUserCAKeys /etc/ssh/ca.pub' | sudo tee -a /etc/ssh/sshd_config
 fi
 "@
         if ($hasKrl) {
             $manualCommand += @"
 
-# Install KRL (revoked_keys.krl): upload the local KRL to /tmp/revoked_keys.krl first, then run:
+# 安装 KRL（revoked_keys.krl）：请先在本机将 KRL 上传到 /tmp/revoked_keys.krl，再执行：
 sudo mv /tmp/revoked_keys.krl /etc/ssh/revoked_keys.krl
 sudo chmod 644 /etc/ssh/revoked_keys.krl
 sudo chown root:root /etc/ssh/revoked_keys.krl
-if ! grep -q 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
+if ! grep -qxF 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
     echo 'RevokedKeys /etc/ssh/revoked_keys.krl' | sudo tee -a /etc/ssh/sshd_config
 fi
 "@
         }
         $manualCommand += @"
 
-sudo systemctl restart sshd || sudo systemctl restart ssh
+sudo sshd -t && (sudo systemctl restart sshd || sudo systemctl restart ssh)
 "@
 
         if ($hasKrl) {
             Write-Host "" -ForegroundColor Cyan
-            Write-Host "[KRL] Local scp command (run on this machine before server commands):" -ForegroundColor Yellow
+            Write-Host "[KRL] 请先在本机执行以下命令上传 KRL 到服务器临时目录（再执行下方服务端命令）：" -ForegroundColor Yellow
             Write-Host ("scp `"$($global:revokedKeysPath)`" <user@host>:/tmp/revoked_keys.krl") -ForegroundColor DarkGray
         }
 
@@ -387,12 +387,12 @@ sudo systemctl restart sshd || sudo systemctl restart ssh
             Write-Host "(Clipboard unavailable, command printed below.)" -ForegroundColor Yellow
         }
         
-        Write-Host "`n✅ 部署命令已成功复制到您的剪贴板！" -ForegroundColor Green
-        Write-Host "请登录您的目标服务器（例如通过云服务商网页终端），直接粘贴并回车执行：" -ForegroundColor Cyan
+        Write-Host "`n✅ 服务端部署命令已成功复制到您的剪贴板！" -ForegroundColor Green
+        Write-Host "请登录您的目标服务器（例如通过云服务商网页终端），直接粘贴并回车执行下方服务端命令。" -ForegroundColor Cyan
         Write-Host "--------------------------------------------------"
         Write-Host $manualCommand -ForegroundColor DarkGray
         Write-Host "--------------------------------------------------"
-        Write-Host "💡 执行完毕后，该服务器即可信任您签发的 SSH 证书。" -ForegroundColor Cyan
+        Write-Host "💡 注意：剪贴板中仅包含服务端命令；若上方提示了本机 scp KRL 命令，请先在本机单独执行。执行完毕后，该服务器即可信任您签发的 SSH 证书。" -ForegroundColor Cyan
 
     } else {
         Write-Host "❌ 无效的选择，已取消操作。" -ForegroundColor Red
