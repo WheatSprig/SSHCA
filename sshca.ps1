@@ -301,15 +301,40 @@ function Deploy-CAToServer {
             return
         }
 
-        $sshCommand = "
-            sudo mv /tmp/ca.pub /etc/ssh/ca.pub && 
-            sudo chmod 644 /etc/ssh/ca.pub && 
-            sudo chown root:root /etc/ssh/ca.pub && 
-            if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then 
-                echo 'TrustedUserCAKeys /etc/ssh/ca.pub' | sudo tee -a /etc/ssh/sshd_config; 
-            fi && 
-            sudo systemctl restart sshd || sudo systemctl restart ssh
-        "
+        $hasKrl = Test-Path $global:revokedKeysPath
+
+        if ($hasKrl) {
+            Write-Host "KRL: $($global:revokedKeysPath)" -ForegroundColor Cyan
+            scp $global:revokedKeysPath "$serverTarget`:/tmp/revoked_keys.krl"
+            if (-not $?) {
+                Write-Host "KRL upload failed." -ForegroundColor Red
+                return
+            }
+        }
+
+        $sshCommand = @"
+sudo mv /tmp/ca.pub /etc/ssh/ca.pub
+sudo chmod 644 /etc/ssh/ca.pub
+sudo chown root:root /etc/ssh/ca.pub
+if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
+    echo 'TrustedUserCAKeys /etc/ssh/ca.pub' | sudo tee -a /etc/ssh/sshd_config
+fi
+"@
+        if ($hasKrl) {
+            $sshCommand += @"
+
+sudo mv /tmp/revoked_keys.krl /etc/ssh/revoked_keys.krl
+sudo chmod 644 /etc/ssh/revoked_keys.krl
+sudo chown root:root /etc/ssh/revoked_keys.krl
+if ! grep -q 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
+    echo 'RevokedKeys /etc/ssh/revoked_keys.krl' | sudo tee -a /etc/ssh/sshd_config
+fi
+"@
+        }
+        $sshCommand += @"
+
+sudo systemctl restart sshd || sudo systemctl restart ssh
+"@
         
         Write-Host "⚙️ 正在配置服务器 sshd_config 并重启 SSH 服务..."
         ssh $serverTarget $sshCommand
@@ -321,21 +346,46 @@ function Deploy-CAToServer {
         }
 
     } elseif ($deployChoice -eq '2') {
-        # 读取公钥内容并去除多余换行
+        # Read CA public key
         $pubKeyContent = (Get-Content -Path $global:caPubKeyPath -Raw).Trim()
+        $hasKrl = Test-Path $global:revokedKeysPath
         
-        # 拼接成可在 Linux 终端一键执行的脚本命令
         $manualCommand = @"
 echo "$pubKeyContent" | sudo tee /etc/ssh/ca.pub > /dev/null
 sudo chmod 644 /etc/ssh/ca.pub
 sudo chown root:root /etc/ssh/ca.pub
-if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then 
+if ! grep -q 'TrustedUserCAKeys /etc/ssh/ca.pub' /etc/ssh/sshd_config; then
     echo 'TrustedUserCAKeys /etc/ssh/ca.pub' | sudo tee -a /etc/ssh/sshd_config
 fi
+"@
+        if ($hasKrl) {
+            $manualCommand += @"
+
+# Install KRL (revoked_keys.krl): upload the local KRL to /tmp/revoked_keys.krl first, then run:
+sudo mv /tmp/revoked_keys.krl /etc/ssh/revoked_keys.krl
+sudo chmod 644 /etc/ssh/revoked_keys.krl
+sudo chown root:root /etc/ssh/revoked_keys.krl
+if ! grep -q 'RevokedKeys /etc/ssh/revoked_keys.krl' /etc/ssh/sshd_config; then
+    echo 'RevokedKeys /etc/ssh/revoked_keys.krl' | sudo tee -a /etc/ssh/sshd_config
+fi
+"@
+        }
+        $manualCommand += @"
+
 sudo systemctl restart sshd || sudo systemctl restart ssh
 "@
-        # 将命令复制到 Windows 剪贴板
-        Set-Clipboard -Value $manualCommand
+
+        if ($hasKrl) {
+            Write-Host "" -ForegroundColor Cyan
+            Write-Host "[KRL] Local scp command (run on this machine before server commands):" -ForegroundColor Yellow
+            Write-Host ("scp `"$($global:revokedKeysPath)`" <user@host>:/tmp/revoked_keys.krl") -ForegroundColor DarkGray
+        }
+
+        try {
+            Set-Clipboard -Value $manualCommand
+        } catch {
+            Write-Host "(Clipboard unavailable, command printed below.)" -ForegroundColor Yellow
+        }
         
         Write-Host "`n✅ 部署命令已成功复制到您的剪贴板！" -ForegroundColor Green
         Write-Host "请登录您的目标服务器（例如通过云服务商网页终端），直接粘贴并回车执行：" -ForegroundColor Cyan
