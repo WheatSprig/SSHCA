@@ -1,20 +1,20 @@
-param([string]$Workspace = ".\ssh_ca_data")
+ï»¿param([string]$Workspace = ".\ssh_ca_data")
 # sshca.ps1
 # encoding: gb18030
-# PowerShell ½Å±¾£¬ÓÃÓÚ¹ÜÀí SSH Ö¤Êé°ä·¢»ú¹¹ (CA)
-# °æ±¾: v3  (¼¯³É°²È«È¨ÏŞ¡¢Agent Áª¶¯Óë°²È«²¿Êğ)
-# ×÷Õß: ÂóËë (https://maisuier.com)
-# ËµÃ÷: ¸Ã½Å±¾Ìá¹©Ò»¸ö½»»¥Ê½²Ëµ¥£¬¼ò»¯ SSH CA µÄ´´½¨¡¢Ö¤ÊéÇ©·¢¡¢µõÏúÒÔ¼°°²È«²¿Êğ²Ù×÷¡£
-# ÒÀÀµ: ĞèÒªÔÚÏµÍ³ÖĞ°²×° OpenSSH£¬²¢È·±£ ssh-keygen ¿ÉÓÃ¡£
+# PowerShell è„šæœ¬ï¼Œç”¨äºç®¡ç† SSH è¯ä¹¦é¢å‘æœºæ„ (CA)
+# ç‰ˆæœ¬: v3  (é›†æˆå®‰å…¨æƒé™ã€Agent è”åŠ¨ä¸å®‰å…¨éƒ¨ç½²)
+# ä½œè€…: éº¦ç©— (https://maisuier.com)
+# è¯´æ˜: è¯¥è„šæœ¬æä¾›ä¸€ä¸ªäº¤äº’å¼èœå•ï¼Œç®€åŒ– SSH CA çš„åˆ›å»ºã€è¯ä¹¦ç­¾å‘ã€åŠé”€ä»¥åŠå®‰å…¨éƒ¨ç½²æ“ä½œã€‚
+# ä¾èµ–: éœ€è¦åœ¨ç³»ç»Ÿä¸­å®‰è£… OpenSSHï¼Œå¹¶ç¡®ä¿ ssh-keygen å¯ç”¨ã€‚
 
-# --- È«¾ÖÅäÖÃ ---
+# --- å…¨å±€é…ç½® ---
 $global:workspace = $Workspace
 $global:caKeyPath = Join-Path $workspace "ca_key"
 $global:caPubKeyPath = Join-Path $workspace "ca_key.pub"
 $global:revokedKeysPath = Join-Path $workspace "revoked_keys.krl"
 $global:certsLogPath = Join-Path $workspace "issued_certs.csv"
 
-# --- ¸¨Öúº¯Êı£ºÉèÖÃ Windows ÏÂµÄ SSH ÃÜÔ¿ÑÏ¸ñÈ¨ÏŞ (µÈĞ§ chmod 600) ---
+# --- è¾…åŠ©å‡½æ•°ï¼šè®¾ç½® Windows ä¸‹çš„ SSH å¯†é’¥ä¸¥æ ¼æƒé™ (ç­‰æ•ˆ chmod 600) ---
 function Set-SecureKeyPermission {
     param (
         [Parameter(Mandatory=$true)]
@@ -23,64 +23,64 @@ function Set-SecureKeyPermission {
     
     if (-not (Test-Path $Path)) { return }
 
-    # »ñÈ¡µ±Ç°ÓÃ»§µÄÉí·İ
+    # è·å–å½“å‰ç”¨æˆ·çš„èº«ä»½
     $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     try{
 
-        # Ê×Ñ¡·½°¸£º³¢ÊÔÊ¹ÓÃÔ­Éú PowerShell ACL ¹ÜÀí
+        # é¦–é€‰æ–¹æ¡ˆï¼šå°è¯•ä½¿ç”¨åŸç”Ÿ PowerShell ACL ç®¡ç†
         $acl = Get-Acl $Path
 
-        # ½ûÓÃÈ¨ÏŞ¼Ì³Ğ£¬²¢É¾³ıÒÑ¼Ì³ĞµÄ¹æÔò
+        # ç¦ç”¨æƒé™ç»§æ‰¿ï¼Œå¹¶åˆ é™¤å·²ç»§æ‰¿çš„è§„åˆ™
         $acl.SetAccessRuleProtection($true, $false)
 
-        # Çå³ıÏÖÓĞµÄËùÓĞÏÔÊ½¹æÔò
+        # æ¸…é™¤ç°æœ‰çš„æ‰€æœ‰æ˜¾å¼è§„åˆ™
         $acl.Access | ForEach-Object { $acl.RemoveAccessRule($_) } | Out-Null
 
-        # Ìí¼Ó½öÏŞµ±Ç°ÓÃ»§µÄÍêÈ«¿ØÖÆ¹æÔò
+        # æ·»åŠ ä»…é™å½“å‰ç”¨æˆ·çš„å®Œå…¨æ§åˆ¶è§„åˆ™
         $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "FullControl", "Allow")
         $acl.AddAccessRule($rule)
 
-        # Ó¦ÓÃĞÂµÄ°²È«ÃèÊö·û
+        # åº”ç”¨æ–°çš„å®‰å…¨æè¿°ç¬¦
         #Set-Acl -Path $Path -AclObject $acl
         Set-Acl -Path $Path -AclObject $acl -ErrorAction Stop
-        Write-Host "”9ä8 ÒÑ½« $Path µÄÈ¨ÏŞÏŞÖÆÎª½öµ±Ç°ÓÃ»§ ($currentUser) ¿É¶ÁĞ´¡£" -ForegroundColor Cyan
+        Write-Host "ğŸ”’ å·²å°† $Path çš„æƒé™é™åˆ¶ä¸ºä»…å½“å‰ç”¨æˆ· ($currentUser) å¯è¯»å†™ã€‚" -ForegroundColor Cyan
     }catch {
-        # ²¶»ñÒì³££¬½øÈë¶µµ×·½°¸
-        Write-Host "7²2„1‚5 Set-Acl Óöµ½ÌØÈ¨ÏŞÖÆ£¬×Ô¶¯½µ¼¶Ê¹ÓÃ icacls ¶µµ×´¦Àí..." -ForegroundColor DarkYellow
+        # æ•è·å¼‚å¸¸ï¼Œè¿›å…¥å…œåº•æ–¹æ¡ˆ
+        Write-Host "âš ï¸ Set-Acl é‡åˆ°ç‰¹æƒé™åˆ¶ï¼Œè‡ªåŠ¨é™çº§ä½¿ç”¨ icacls å…œåº•å¤„ç†..." -ForegroundColor DarkYellow
         
         try {
-            # ÒÆ³ıËùÓĞ¼Ì³ĞµÄÈ¨ÏŞ (Ïàµ±ÓÚ¶Ï¿ªÓë¸¸ÎÄ¼ş¼ĞµÄÈ¨ÏŞ¹ØÁª)
+            # ç§»é™¤æ‰€æœ‰ç»§æ‰¿çš„æƒé™ (ç›¸å½“äºæ–­å¼€ä¸çˆ¶æ–‡ä»¶å¤¹çš„æƒé™å…³è”)
             icacls.exe $Path /inheritance:r /q | Out-Null
             
-            # ½ö¸³Óèµ±Ç°ÓÃ»§ÍêÈ«¿ØÖÆÈ¨ÏŞ (F)
+            # ä»…èµ‹äºˆå½“å‰ç”¨æˆ·å®Œå…¨æ§åˆ¶æƒé™ (F)
             icacls.exe $Path /grant:r "$($currentUser):(F)" /q | Out-Null
             
-            # ÇåÀí¿ÉÄÜ²ĞÁôµÄÄÚÖÃÏµÍ³×éÏÔÊ½È¨ÏŞ (·À»¼ÓÚÎ´È»)
+            # æ¸…ç†å¯èƒ½æ®‹ç•™çš„å†…ç½®ç³»ç»Ÿç»„æ˜¾å¼æƒé™ (é˜²æ‚£äºæœªç„¶)
             icacls.exe $Path /remove "NT AUTHORITY\SYSTEM" /q | Out-Null
             icacls.exe $Path /remove "BUILTIN\Administrators" /q | Out-Null
             icacls.exe $Path /remove "Everyone" /q | Out-Null
 
-            Write-Host "”9ä8 ÒÑÊ¹ÓÃ icacls ½« $Path µÄÈ¨ÏŞÏŞÖÆÎª½öµ±Ç°ÓÃ»§ ($currentUser) ¿É¶ÁĞ´¡£" -ForegroundColor Cyan
+            Write-Host "ğŸ”’ å·²ä½¿ç”¨ icacls å°† $Path çš„æƒé™é™åˆ¶ä¸ºä»…å½“å‰ç”¨æˆ· ($currentUser) å¯è¯»å†™ã€‚" -ForegroundColor Cyan
         } catch {
-            Write-Host "7Ã4 ¶µµ×Ê§°Ü£ºÎŞ·¨ĞŞ¸Ä $Path µÄÈ¨ÏŞ£¬Çë¼ì²éÎÄ¼şÊÇ·ñ±»Õ¼ÓÃ»ò³¢ÊÔÒÔ¹ÜÀíÔ±Éí·İÔËĞĞ¡£" -ForegroundColor Red
+            Write-Host "âŒ å…œåº•å¤±è´¥ï¼šæ— æ³•ä¿®æ”¹ $Path çš„æƒé™ï¼Œè¯·æ£€æŸ¥æ–‡ä»¶æ˜¯å¦è¢«å ç”¨æˆ–å°è¯•ä»¥ç®¡ç†å‘˜èº«ä»½è¿è¡Œã€‚" -ForegroundColor Red
         }
     }
     
 }
 
-# --- ¸¨Öúº¯Êı£º»ñÈ¡²¢ÑéÖ¤ÓÃ»§ÊäÈë ---
+# --- è¾…åŠ©å‡½æ•°ï¼šè·å–å¹¶éªŒè¯ç”¨æˆ·è¾“å…¥ ---
 function Get-ValidatedInput {
     param(
         [Parameter(Mandatory=$true)]
         [string]$Prompt,
         [string]$DefaultValue,
         [scriptblock]$ValidationScript,
-        [string]$FailureMessage = "7Ã4 ÊäÈëÎŞĞ§£¬ÇëÖØÊÔ¡£"
+        [string]$FailureMessage = "âŒ è¾“å…¥æ— æ•ˆï¼Œè¯·é‡è¯•ã€‚"
     )
 
     $finalPrompt = $Prompt
     if (-not [string]::IsNullOrEmpty($DefaultValue)) {
-        $finalPrompt += " [Ä¬ÈÏ: $DefaultValue]"
+        $finalPrompt += " [é»˜è®¤: $DefaultValue]"
     }
     $finalPrompt += ": "
 
@@ -107,22 +107,22 @@ function Get-ValidatedInput {
     }
 }
 
-# --- Ö÷²Ëµ¥º¯Êı ---
+# --- ä¸»èœå•å‡½æ•° ---
 function Show-Menu {
-    Write-Host "`n===================== SSH CA ¹ÜÀí¹¤¾ß (v3) =====================" -ForegroundColor Cyan
-    Write-Host " 1. ´´½¨ĞÂµÄ CA (Ö¤Êé°ä·¢»ú¹¹)"
-    Write-Host " 2. Ç©·¢¶ÌĞ§ÓÃ»§Ö¤Êé (²¢¼ÓÔØÖÁ Agent)"
-    Write-Host " 3. ²é¿´ÒÑÇ©·¢µÄÖ¤Êé¼ÇÂ¼"
-    Write-Host " 4. µõÏúÓÃ»§¹«Ô¿ (Éú³É KRL ÁĞ±í)"
-    Write-Host " 5. ²¿Êğ CA ¹«Ô¿µ½Ä¿±ê·şÎñÆ÷"
-    Write-Host " 6. ÍË³ö"
+    Write-Host "`n===================== SSH CA ç®¡ç†å·¥å…· (v3) =====================" -ForegroundColor Cyan
+    Write-Host " 1. åˆ›å»ºæ–°çš„ CA (è¯ä¹¦é¢å‘æœºæ„)"
+    Write-Host " 2. ç­¾å‘çŸ­æ•ˆç”¨æˆ·è¯ä¹¦ (å¹¶åŠ è½½è‡³ Agent)"
+    Write-Host " 3. æŸ¥çœ‹å·²ç­¾å‘çš„è¯ä¹¦è®°å½•"
+    Write-Host " 4. åŠé”€ç”¨æˆ·å…¬é’¥ (ç”Ÿæˆ KRL åˆ—è¡¨)"
+    Write-Host " 5. éƒ¨ç½² CA å…¬é’¥åˆ°ç›®æ ‡æœåŠ¡å™¨"
+    Write-Host " 6. é€€å‡º"
     Write-Host "=================================================================="
 }
 
-# --- ³õÊ¼»¯¹¤×÷Çø ---
+# --- åˆå§‹åŒ–å·¥ä½œåŒº ---
 function Initialize-Workspace {
     if (-not (Test-Path $global:workspace)) {
-        Write-Host "”9æ9 Ê×´ÎÔËĞĞ£¬ÕıÔÚ´´½¨¹¤×÷ÇøÄ¿Â¼: $($global:workspace)" -ForegroundColor Yellow
+        Write-Host "ğŸ”§ é¦–æ¬¡è¿è¡Œï¼Œæ­£åœ¨åˆ›å»ºå·¥ä½œåŒºç›®å½•: $($global:workspace)" -ForegroundColor Yellow
         New-Item -ItemType Directory -Path $global:workspace | Out-Null
     }
     if (-not (Test-Path $global:certsLogPath)) {
@@ -130,62 +130,62 @@ function Initialize-Workspace {
     }
 }
 
-# --- 1. ´´½¨ CA ---
+# --- 1. åˆ›å»º CA ---
 function Create-CA {
-    Write-Host "`n--- ´´½¨ĞÂµÄ CA ---" -ForegroundColor Green
+    Write-Host "`n--- åˆ›å»ºæ–°çš„ CA ---" -ForegroundColor Green
     if (Test-Path $global:caKeyPath) {
-        Write-Host "7²2„1‚5 CA Ë½Ô¿ÒÑ´æÔÚÓÚ $($global:caKeyPath)¡£" -ForegroundColor Yellow
-        $confirm = Read-Host "È·¶¨Òª¸²¸ÇÂğ? Õâ½«Ê¹Ö®Ç°Ç©·¢µÄËùÓĞÖ¤ÊéÊ§Ğ§£¡(y/n)"
+        Write-Host "âš ï¸ CA ç§é’¥å·²å­˜åœ¨äº $($global:caKeyPath)ã€‚" -ForegroundColor Yellow
+        $confirm = Read-Host "ç¡®å®šè¦è¦†ç›–å—? è¿™å°†ä½¿ä¹‹å‰ç­¾å‘çš„æ‰€æœ‰è¯ä¹¦å¤±æ•ˆï¼(y/n)"
         if ($confirm -notmatch '^[Yy]') {
-            Write-Host "7Ã4 ²Ù×÷ÒÑÈ¡Ïû¡£" -ForegroundColor Red
+            Write-Host "âŒ æ“ä½œå·²å–æ¶ˆã€‚" -ForegroundColor Red
             return
         }
     }
     
-    Write-Host "”9ä7 ÇëÎª CA ¸ùÃÜÔ¿ÉèÖÃÒ»¸öÇ¿ÃÜÂë (Passphrase):" -ForegroundColor Cyan
-    # ÒÆ³ıÁË -N "" ²ÎÊı£¬Ç¿ÖÆÓÃ»§ÉèÖÃÃÜÂë£¬±£ÕÏ¼«¸ß°²È«ĞÔ
+    Write-Host "ğŸ”‘ è¯·ä¸º CA æ ¹å¯†é’¥è®¾ç½®ä¸€ä¸ªå¼ºå¯†ç  (Passphrase):" -ForegroundColor Cyan
+    # ç§»é™¤äº† -N "" å‚æ•°ï¼Œå¼ºåˆ¶ç”¨æˆ·è®¾ç½®å¯†ç ï¼Œä¿éšœæé«˜å®‰å…¨æ€§
     ssh-keygen -t ed25519 -f $global:caKeyPath -C "ssh-ca-root-$(Get-Date -Format 'yyyy-MM-dd')" -q
     
     if ($?) {
-        # Á¢¼´Ó¦ÓÃÑÏ¸ñÈ¨ÏŞ¿ØÖÆ
+        # ç«‹å³åº”ç”¨ä¸¥æ ¼æƒé™æ§åˆ¶
         Set-SecureKeyPermission -Path $global:caKeyPath
         
-        Write-Host "7¼3 CA ÒÑ³É¹¦Éú³É:" -ForegroundColor Green
-        Write-Host "   Ë½Ô¿: $($global:caKeyPath)"
-        Write-Host "   ¹«Ô¿: $($global:caPubKeyPath)"
-        Write-Host "”9Ù5 ÇëÍ×ÉÆ±£¹ÜÄúµÄË½Ô¿£¬²»ÒªĞ¹Â¶¡£" -ForegroundColor Cyan
+        Write-Host "âœ… CA å·²æˆåŠŸç”Ÿæˆ:" -ForegroundColor Green
+        Write-Host "   ç§é’¥: $($global:caKeyPath)"
+        Write-Host "   å…¬é’¥: $($global:caPubKeyPath)"
+        Write-Host "ğŸ’¡ è¯·å¦¥å–„ä¿ç®¡æ‚¨çš„ç§é’¥ï¼Œä¸è¦æ³„éœ²ã€‚" -ForegroundColor Cyan
     } else {
-        Write-Host "7Ã4 CA Éú³ÉÊ§°Ü¡£" -ForegroundColor Red
+        Write-Host "âŒ CA ç”Ÿæˆå¤±è´¥ã€‚" -ForegroundColor Red
     }
 }
 
-# --- 2. Ç©·¢Ö¤Êé ---
+# --- 2. ç­¾å‘è¯ä¹¦ ---
 function Issue-Cert {
-    Write-Host "`n--- Ç©·¢ÓÃ»§Ö¤Êé ---" -ForegroundColor Green
+    Write-Host "`n--- ç­¾å‘ç”¨æˆ·è¯ä¹¦ ---" -ForegroundColor Green
     if (-not (Test-Path $global:caKeyPath)) {
-        Write-Host "7Ã4 ´íÎó: ÕÒ²»µ½ CA Ë½Ô¿¡£ÇëÏÈÖ´ĞĞÑ¡Ïî '1' ´´½¨ CA¡£" -ForegroundColor Red
+        Write-Host "âŒ é”™è¯¯: æ‰¾ä¸åˆ° CA ç§é’¥ã€‚è¯·å…ˆæ‰§è¡Œé€‰é¡¹ '1' åˆ›å»º CAã€‚" -ForegroundColor Red
         return
     }
 
     $defaultKeyPath = Join-Path $env:USERPROFILE ".ssh\id_ed25519.pub"
     $keyPath = Get-ValidatedInput `
-        -Prompt "ÇëÊäÈëÓÃ»§¹«Ô¿µÄÂ·¾¶" `
+        -Prompt "è¯·è¾“å…¥ç”¨æˆ·å…¬é’¥çš„è·¯å¾„" `
         -DefaultValue $defaultKeyPath `
         -ValidationScript { Test-Path $inputobject -PathType Leaf } `
-        -FailureMessage "7Ã4 ´íÎó: ÎÄ¼ş²»´æÔÚ»ò²»ÊÇÒ»¸öÓĞĞ§µÄÎÄ¼şÂ·¾¶¡£"
+        -FailureMessage "âŒ é”™è¯¯: æ–‡ä»¶ä¸å­˜åœ¨æˆ–ä¸æ˜¯ä¸€ä¸ªæœ‰æ•ˆçš„æ–‡ä»¶è·¯å¾„ã€‚"
 
     $keyFileName = Split-Path $keyPath -Leaf
     $keyDir = Split-Path $keyPath -Parent
     $certPath = Join-Path $keyDir "$($keyFileName.Replace('.pub', ''))-cert.pub"
 
     $principals = Get-ValidatedInput `
-        -Prompt "ÇëÊäÈëÔÊĞíµÇÂ¼µÄÓÃ»§Ãû (¶à¸öÓÃ¶ººÅ¸ô¿ª£¬ÀıÈç root,ubuntu)" `
+        -Prompt "è¯·è¾“å…¥å…è®¸ç™»å½•çš„ç”¨æˆ·å (å¤šä¸ªç”¨é€—å·éš”å¼€ï¼Œä¾‹å¦‚ root,ubuntu)" `
         -ValidationScript { -not [string]::IsNullOrWhiteSpace($_) } `
-        -FailureMessage "7Ã4 ´íÎó: ÓÃ»§Ãû²»ÄÜÎª¿Õ¡£"
+        -FailureMessage "âŒ é”™è¯¯: ç”¨æˆ·åä¸èƒ½ä¸ºç©ºã€‚"
     
-    # Ä¬ÈÏÓĞĞ§ÆÚ¸ÄÎª 8 Ğ¡Ê±
+    # é»˜è®¤æœ‰æ•ˆæœŸæ”¹ä¸º 8 å°æ—¶
     $validity = Get-ValidatedInput `
-        -Prompt "ÇëÊäÈëÖ¤ÊéÓĞĞ§ÆÚ (¶ÌĞ§¸ü°²È«)" `
+        -Prompt "è¯·è¾“å…¥è¯ä¹¦æœ‰æ•ˆæœŸ (çŸ­æ•ˆæ›´å®‰å…¨)" `
         -DefaultValue "+8h"
     
     $certId = "cert-$(Get-Random)-$(Get-Date -Format yyyyMMddHHmmss)"
@@ -193,7 +193,7 @@ function Issue-Cert {
     ssh-keygen -s $global:caKeyPath -I $certId -n $principals -V $validity $keyPath
     
     if ($?) {
-        Write-Host "7¼3 Ö¤ÊéÒÑ³É¹¦Ç©·¢: $certPath" -ForegroundColor Green
+        Write-Host "âœ… è¯ä¹¦å·²æˆåŠŸç­¾å‘: $certPath" -ForegroundColor Green
         
         $logEntry = [pscustomobject]@{
             ID = $certId
@@ -205,53 +205,53 @@ function Issue-Cert {
         }
         $logEntry | Export-Csv -Path $global:certsLogPath -Append -NoTypeInformation -Encoding utf8
 
-        # --- SSH Agent ×Ô¶¯Áª¶¯Ä£¿é ---
+        # --- SSH Agent è‡ªåŠ¨è”åŠ¨æ¨¡å— ---
         $agentService = Get-Service -Name ssh-agent -ErrorAction SilentlyContinue
         if ($null -ne $agentService -and $agentService.Status -ne 'Running') {
-            Write-Host "7±5„1‚5 ÕıÔÚ³¢ÊÔÆô¶¯ Windows ssh-agent ·şÎñ..." -ForegroundColor Yellow
+            Write-Host "âš™ï¸ æ­£åœ¨å°è¯•å¯åŠ¨ Windows ssh-agent æœåŠ¡..." -ForegroundColor Yellow
             try {
                 Set-Service -Name ssh-agent -StartupType Automatic -ErrorAction Stop
                 Start-Service -Name ssh-agent -ErrorAction Stop
             } catch {
-                Write-Host "7²2„1‚5 ÎŞ·¨×Ô¶¯Æô¶¯ ssh-agent£¬Èç¹ûĞèÒªÃâÃÜÌåÑé£¬ÇëÒÔ¹ÜÀíÔ±Éí·İÔËĞĞ PowerShell ²¢Ö´ĞĞ: Start-Service ssh-agent" -ForegroundColor Red
+                Write-Host "âš ï¸ æ— æ³•è‡ªåŠ¨å¯åŠ¨ ssh-agentï¼Œå¦‚æœéœ€è¦å…å¯†ä½“éªŒï¼Œè¯·ä»¥ç®¡ç†å‘˜èº«ä»½è¿è¡Œ PowerShell å¹¶æ‰§è¡Œ: Start-Service ssh-agent" -ForegroundColor Red
             }
         }
 
         if ((Get-Service -Name ssh-agent -ErrorAction SilentlyContinue).Status -eq 'Running') {
             $privateKeyPath = $keyPath.Replace(".pub", "")
             if (Test-Path $privateKeyPath) {
-                Write-Host "”9ä7 ÕıÔÚ½«Ë½Ô¿¼°Ö¤Êé¼ÓÔØµ½ SSH Agent..." -ForegroundColor Cyan
+                Write-Host "ğŸ”‘ æ­£åœ¨å°†ç§é’¥åŠè¯ä¹¦åŠ è½½åˆ° SSH Agent..." -ForegroundColor Cyan
                 ssh-add $privateKeyPath
-                Write-Host "”9½5 Áª¶¯Íê³É£¡ÔÚÖ¤Êé¹ıÆÚÇ°£¬Äã¿ÉÒÔÖ±½ÓÃâÃÜÂëÁ¬½ÓÄ¿±ê·şÎñÆ÷ÁË¡£" -ForegroundColor Green
+                Write-Host "ğŸ‰ è”åŠ¨å®Œæˆï¼åœ¨è¯ä¹¦è¿‡æœŸå‰ï¼Œä½ å¯ä»¥ç›´æ¥å…å¯†ç è¿æ¥ç›®æ ‡æœåŠ¡å™¨äº†ã€‚" -ForegroundColor Green
             }
         }
     } else {
-        Write-Host "7Ã4 Ö¤ÊéÇ©·¢Ê§°Ü¡£" -ForegroundColor Red
+        Write-Host "âŒ è¯ä¹¦ç­¾å‘å¤±è´¥ã€‚" -ForegroundColor Red
     }
 }
 
-# --- 3. ²é¿´Ö¤Êé¼ÇÂ¼ ---
+# --- 3. æŸ¥çœ‹è¯ä¹¦è®°å½• ---
 function List-Certs {
-    Write-Host "`n--- ²é¿´ÒÑÇ©·¢µÄÖ¤Êé¼ÇÂ¼ ---" -ForegroundColor Green
+    Write-Host "`n--- æŸ¥çœ‹å·²ç­¾å‘çš„è¯ä¹¦è®°å½• ---" -ForegroundColor Green
     if (-not (Test-Path $global:certsLogPath)) {
-        Write-Host "7Ã4 ÕÒ²»µ½Ö¤Êé¼ÇÂ¼ÎÄ¼ş¡£" -ForegroundColor Red
+        Write-Host "âŒ æ‰¾ä¸åˆ°è¯ä¹¦è®°å½•æ–‡ä»¶ã€‚" -ForegroundColor Red
         return
     }
     Import-Csv -Path $global:certsLogPath | Format-Table -AutoSize
 }
 
-# --- 4. µõÏú¹«Ô¿ ---
+# --- 4. åŠé”€å…¬é’¥ ---
 function Revoke-Key {
-    Write-Host "`n--- µõÏúÓÃ»§¹«Ô¿ ---" -ForegroundColor Green
+    Write-Host "`n--- åŠé”€ç”¨æˆ·å…¬é’¥ ---" -ForegroundColor Green
     if (-not (Test-Path $global:caKeyPath)) {
-        Write-Host "7Ã4 ´íÎó: ÕÒ²»µ½ CA Ë½Ô¿¡£ÎŞ·¨Ö´ĞĞµõÏú²Ù×÷¡£" -ForegroundColor Red
+        Write-Host "âŒ é”™è¯¯: æ‰¾ä¸åˆ° CA ç§é’¥ã€‚æ— æ³•æ‰§è¡ŒåŠé”€æ“ä½œã€‚" -ForegroundColor Red
         return
     }
 
     $pubKeyToRevoke = Get-ValidatedInput `
-        -Prompt "ÇëÊäÈëÒªµõÏúµÄ¡¾¹«Ô¿¡¿ÎÄ¼şÂ·¾¶" `
+        -Prompt "è¯·è¾“å…¥è¦åŠé”€çš„ã€å…¬é’¥ã€‘æ–‡ä»¶è·¯å¾„" `
         -ValidationScript { Test-Path $_ -PathType Leaf } `
-        -FailureMessage "7Ã4 ´íÎó: ÎÄ¼ş²»´æÔÚ»ò²»ÊÇÒ»¸öÓĞĞ§µÄÎÄ¼şÂ·¾¶¡£"
+        -FailureMessage "âŒ é”™è¯¯: æ–‡ä»¶ä¸å­˜åœ¨æˆ–ä¸æ˜¯ä¸€ä¸ªæœ‰æ•ˆçš„æ–‡ä»¶è·¯å¾„ã€‚"
 
     if (Test-Path $global:revokedKeysPath) {
         ssh-keygen -u -f $global:revokedKeysPath $pubKeyToRevoke
@@ -260,8 +260,8 @@ function Revoke-Key {
     }
 
     if ($?) {
-        Write-Host "7¼3 ¹«Ô¿ÒÑÌí¼Óµ½µõÏúÁĞ±í: $($global:revokedKeysPath)" -ForegroundColor Green
-        Write-Host "”9Ù5 Çë×¢Òâ£ºÄãĞèÒª½«¸Ã KRL ÎÄ¼ş²¿Êğµ½·şÎñÆ÷²ÅÄÜÕæÕıÉúĞ§¡£" -ForegroundColor Cyan
+        Write-Host "âœ… å…¬é’¥å·²æ·»åŠ åˆ°åŠé”€åˆ—è¡¨: $($global:revokedKeysPath)" -ForegroundColor Green
+        Write-Host "ğŸ’¡ è¯·æ³¨æ„ï¼šä½ éœ€è¦å°†è¯¥ KRL æ–‡ä»¶éƒ¨ç½²åˆ°æœåŠ¡å™¨æ‰èƒ½çœŸæ­£ç”Ÿæ•ˆã€‚" -ForegroundColor Cyan
         
         $records = Import-Csv -Path $global:certsLogPath
         $records | ForEach-Object {
@@ -271,33 +271,33 @@ function Revoke-Key {
         }
         $records | Export-Csv -Path $global:certsLogPath -NoTypeInformation -Encoding utf8 -Force
     } else {
-        Write-Host "7Ã4 µõÏúÊ§°Ü¡£" -ForegroundColor Red
+        Write-Host "âŒ åŠé”€å¤±è´¥ã€‚" -ForegroundColor Red
     }
 }
 
-# --- 5. ²¿Êğ CA µ½Ä¿±ê·şÎñÆ÷ ---
+# --- 5. éƒ¨ç½² CA åˆ°ç›®æ ‡æœåŠ¡å™¨ ---
 function Deploy-CAToServer {
-    Write-Host "`n--- ²¿Êğ CA µ½Ä¿±ê·şÎñÆ÷ ---" -ForegroundColor Green
+    Write-Host "`n--- éƒ¨ç½² CA åˆ°ç›®æ ‡æœåŠ¡å™¨ ---" -ForegroundColor Green
     
     if (-not (Test-Path $global:caPubKeyPath)) {
-        Write-Host "7Ã4 CA ¹«Ô¿²»´æÔÚ£¬ÇëÏÈÖ´ĞĞÑ¡Ïî '1' ´´½¨ CA¡£" -ForegroundColor Red
+        Write-Host "âŒ CA å…¬é’¥ä¸å­˜åœ¨ï¼Œè¯·å…ˆæ‰§è¡Œé€‰é¡¹ '1' åˆ›å»º CAã€‚" -ForegroundColor Red
         return
     }
 
-    Write-Host "ÇëÑ¡Ôñ²¿Êğ·½Ê½:"
-    Write-Host " 1. ×Ô¶¯²¿Êğ (Í¨¹ı scp/ssh Ö±½ÓÁ¬½ÓÄ¿±ê·şÎñÆ÷ÍÆËÍ)"
-    Write-Host " 2. ÊÖ¶¯²¿Êğ (Éú³ÉÒ»¼üÅäÖÃÃüÁî²¢¸´ÖÆµ½¼ôÌù°å£¬ÊÊÓÃÓÚÍøÒ³ÖÕ¶Ë»òÈ«ĞÂ·şÎñÆ÷)"
-    $deployChoice = Read-Host "ÇëÊäÈë [1-2]"
+    Write-Host "è¯·é€‰æ‹©éƒ¨ç½²æ–¹å¼:"
+    Write-Host " 1. è‡ªåŠ¨éƒ¨ç½² (é€šè¿‡ scp/ssh ç›´æ¥è¿æ¥ç›®æ ‡æœåŠ¡å™¨æ¨é€)"
+    Write-Host " 2. æ‰‹åŠ¨éƒ¨ç½² (ç”Ÿæˆä¸€é”®é…ç½®å‘½ä»¤å¹¶å¤åˆ¶åˆ°å‰ªè´´æ¿ï¼Œé€‚ç”¨äºç½‘é¡µç»ˆç«¯æˆ–å…¨æ–°æœåŠ¡å™¨)"
+    $deployChoice = Read-Host "è¯·è¾“å…¥ [1-2]"
 
     if ($deployChoice -eq '1') {
-        Write-Host "”9Ù5 ¸Ã²Ù×÷½ö»á½«¡¾¹«Ô¿¡¿ÍÆËÍµ½·şÎñÆ÷£¬ÄúµÄË½Ô¿¾ø¶Ô°²È«¡£" -ForegroundColor Cyan
-        $serverTarget = Get-ValidatedInput -Prompt "ÇëÊäÈëÄ¿±ê·şÎñÆ÷µØÖ· (ÀıÈç root@192.168.1.100)" -ValidationScript { -not [string]::IsNullOrWhiteSpace($_) }
+        Write-Host "ğŸ’¡ è¯¥æ“ä½œä»…ä¼šå°†ã€å…¬é’¥ã€‘æ¨é€åˆ°æœåŠ¡å™¨ï¼Œæ‚¨çš„ç§é’¥ç»å¯¹å®‰å…¨ã€‚" -ForegroundColor Cyan
+        $serverTarget = Get-ValidatedInput -Prompt "è¯·è¾“å…¥ç›®æ ‡æœåŠ¡å™¨åœ°å€ (ä¾‹å¦‚ root@192.168.1.100)" -ValidationScript { -not [string]::IsNullOrWhiteSpace($_) }
         
-        Write-Host "•0‹4 ÕıÔÚÍ¨¹ı scp ÉÏ´« CA ¹«Ô¿µ½ÁÙÊ±Ä¿Â¼..."
+        Write-Host "ğŸš€ æ­£åœ¨é€šè¿‡ scp ä¸Šä¼  CA å…¬é’¥åˆ°ä¸´æ—¶ç›®å½•..."
         scp $global:caPubKeyPath "$serverTarget`:/tmp/ca.pub"
         
         if (-not $?) {
-            Write-Host "7Ã4 Á¬½Ó·şÎñÆ÷»òÉÏ´«ÎÄ¼şÊ§°Ü£¬ÇëÈ·ÈÏÄúµ±Ç°ÓĞÈ¨·ÃÎÊ¸Ã·şÎñÆ÷¡£" -ForegroundColor Red
+            Write-Host "âŒ è¿æ¥æœåŠ¡å™¨æˆ–ä¸Šä¼ æ–‡ä»¶å¤±è´¥ï¼Œè¯·ç¡®è®¤æ‚¨å½“å‰æœ‰æƒè®¿é—®è¯¥æœåŠ¡å™¨ã€‚" -ForegroundColor Red
             return
         }
 
@@ -336,13 +336,13 @@ fi
 sudo systemctl restart sshd || sudo systemctl restart ssh
 "@
         
-        Write-Host "7±5„1‚5 ÕıÔÚÅäÖÃ·şÎñÆ÷ sshd_config ²¢ÖØÆô SSH ·şÎñ..."
+        Write-Host "âš™ï¸ æ­£åœ¨é…ç½®æœåŠ¡å™¨ sshd_config å¹¶é‡å¯ SSH æœåŠ¡..."
         ssh $serverTarget $sshCommand
         
         if ($?) {
-            Write-Host "7¼3 ²¿ÊğÍê³É£¡Ä¿±ê·şÎñÆ÷ $serverTarget ÏÖÔÚÒÑÎŞ·ìĞÅÈÎ´Ë CA Ç©·¢µÄÖ¤Êé¡£" -ForegroundColor Green
+            Write-Host "âœ… éƒ¨ç½²å®Œæˆï¼ç›®æ ‡æœåŠ¡å™¨ $serverTarget ç°åœ¨å·²æ— ç¼ä¿¡ä»»æ­¤ CA ç­¾å‘çš„è¯ä¹¦ã€‚" -ForegroundColor Green
         } else {
-            Write-Host "7Ã4 ²¿ÊğÅäÖÃ¹ı³ÌÖĞ³öÏÖÎÊÌâ£¬Çë¼ì²é·şÎñÆ÷ÊÇ·ñÖ§³Ö sudo È¨ÏŞ¡£" -ForegroundColor Red
+            Write-Host "âŒ éƒ¨ç½²é…ç½®è¿‡ç¨‹ä¸­å‡ºç°é—®é¢˜ï¼Œè¯·æ£€æŸ¥æœåŠ¡å™¨æ˜¯å¦æ”¯æŒ sudo æƒé™ã€‚" -ForegroundColor Red
         }
 
     } elseif ($deployChoice -eq '2') {
@@ -387,23 +387,23 @@ sudo systemctl restart sshd || sudo systemctl restart ssh
             Write-Host "(Clipboard unavailable, command printed below.)" -ForegroundColor Yellow
         }
         
-        Write-Host "`n7¼3 ²¿ÊğÃüÁîÒÑ³É¹¦¸´ÖÆµ½ÄúµÄ¼ôÌù°å£¡" -ForegroundColor Green
-        Write-Host "ÇëµÇÂ¼ÄúµÄÄ¿±ê·şÎñÆ÷£¨ÀıÈçÍ¨¹ıÔÆ·şÎñÉÌÍøÒ³ÖÕ¶Ë£©£¬Ö±½ÓÕ³Ìù²¢»Ø³µÖ´ĞĞ£º" -ForegroundColor Cyan
+        Write-Host "`nâœ… éƒ¨ç½²å‘½ä»¤å·²æˆåŠŸå¤åˆ¶åˆ°æ‚¨çš„å‰ªè´´æ¿ï¼" -ForegroundColor Green
+        Write-Host "è¯·ç™»å½•æ‚¨çš„ç›®æ ‡æœåŠ¡å™¨ï¼ˆä¾‹å¦‚é€šè¿‡äº‘æœåŠ¡å•†ç½‘é¡µç»ˆç«¯ï¼‰ï¼Œç›´æ¥ç²˜è´´å¹¶å›è½¦æ‰§è¡Œï¼š" -ForegroundColor Cyan
         Write-Host "--------------------------------------------------"
         Write-Host $manualCommand -ForegroundColor DarkGray
         Write-Host "--------------------------------------------------"
-        Write-Host "”9Ù5 Ö´ĞĞÍê±Ïºó£¬¸Ã·şÎñÆ÷¼´¿ÉĞÅÈÎÄúÇ©·¢µÄ SSH Ö¤Êé¡£" -ForegroundColor Cyan
+        Write-Host "ğŸ’¡ æ‰§è¡Œå®Œæ¯•åï¼Œè¯¥æœåŠ¡å™¨å³å¯ä¿¡ä»»æ‚¨ç­¾å‘çš„ SSH è¯ä¹¦ã€‚" -ForegroundColor Cyan
 
     } else {
-        Write-Host "7Ã4 ÎŞĞ§µÄÑ¡Ôñ£¬ÒÑÈ¡Ïû²Ù×÷¡£" -ForegroundColor Red
+        Write-Host "âŒ æ— æ•ˆçš„é€‰æ‹©ï¼Œå·²å–æ¶ˆæ“ä½œã€‚" -ForegroundColor Red
     }
 }
 
-# --- Ö÷Ñ­»· ---
+# --- ä¸»å¾ªç¯ ---
 Initialize-Workspace
 while ($true) {
     Show-Menu
-    $choice = Read-Host "ÇëÑ¡Ôñ²Ù×÷ [1-6]"
+    $choice = Read-Host "è¯·é€‰æ‹©æ“ä½œ [1-6]"
     
     try { Clear-Host } catch {}
     
@@ -414,9 +414,9 @@ while ($true) {
         '4' { Revoke-Key }
         '5' { Deploy-CAToServer }
         '6' { 
-            Write-Host "”9Ğ9 ÒÑÍË³ö¡£"
+            Write-Host "ğŸ‘‹ å·²é€€å‡ºã€‚"
             return 
         }
-        default { Write-Host "7Ã4 ÎŞĞ§Ñ¡Ôñ£¬ÇëÊäÈë 1 µ½ 6 Ö®¼äµÄÊı×Ö¡£" -ForegroundColor Red }
+        default { Write-Host "âŒ æ— æ•ˆé€‰æ‹©ï¼Œè¯·è¾“å…¥ 1 åˆ° 6 ä¹‹é—´çš„æ•°å­—ã€‚" -ForegroundColor Red }
     }
 }

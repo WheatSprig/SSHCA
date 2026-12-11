@@ -1,1 +1,2 @@
-powershell -ExecutionPolicy Bypass -File sshca.ps1
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0sshca.ps1"
